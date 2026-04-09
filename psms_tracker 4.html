@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="PSMS Tracker"/>
+<meta name="theme-color" content="#070d1a"/>
+<title>PSMS Tracker — OIM</title>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#070d1a;color:#e2e8f0;font-family:-apple-system,'Helvetica Neue',sans-serif}
+#root{height:100%}
+input,textarea,select,button{font-family:inherit}
+select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2364748b' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px!important}
+</style>
+</head>
+<body>
+<div id="root"><div style="display:flex;align-items:center;justify-content:center;height:100vh;color:#475569;font-size:14px">Loading PSMS Tracker…</div></div>
+<script type="text/babel">
+const { useState, useEffect, useCallback } = React;
+
+// ─── DATA ──────────────────────────────────────────────────────────────────
+const PSMS_SECTIONS = [
+  { key:'morning', label:'Morning Checks', icon:'🌅', time:'06:00–08:00', tasks:[
+    {id:'m1',label:'Handover briefing with outgoing OIM',element:'Management of Change'},
+    {id:'m2',label:'Review overnight incident log & near-miss reports',element:'Incident Investigation'},
+    {id:'m3',label:'Check PTW board – active permits reviewed',element:'Safe Work Practices'},
+    {id:'m4',label:'Morning safety stand-down / toolbox talk delivered',element:'Training & Competency'},
+    {id:'m5',label:'Critical equipment status check (BOP, ESD, Fire & Gas)',element:'Mechanical Integrity'},
+    {id:'m6',label:'Environmental monitoring log reviewed',element:'Environmental Management'},
+  ]},
+  { key:'operations', label:'Operational PSMS', icon:'⚙️', time:'08:00–12:00', tasks:[
+    {id:'o1',label:'Daily operations meeting – PSMS agenda items covered',element:'Process Safety Info'},
+    {id:'o2',label:'MOC register reviewed – no unauthorised changes',element:'Management of Change'},
+    {id:'o3',label:'LOTO verification – all isolations confirmed',element:'Safe Work Practices'},
+    {id:'o4',label:'Contractor supervision check – PSMS compliance verified',element:'Contractor Management'},
+    {id:'o5',label:'Process parameter review – within operating limits',element:'Operating Procedures'},
+    {id:'o6',label:'Work team welfare check conducted',element:'Employee Participation'},
+  ]},
+  { key:'afternoon', label:'Afternoon Activities', icon:'☀️', time:'12:00–18:00', tasks:[
+    {id:'a1',label:'Planned maintenance tasks reviewed & signed off',element:'Mechanical Integrity'},
+    {id:'a2',label:'Emergency drill or muster exercise (as scheduled)',element:'Emergency Planning'},
+    {id:'a3',label:'Walk-around inspection – housekeeping & hazard observation',element:'Safe Work Practices'},
+    {id:'a4',label:'PSSR check if applicable',element:'Pre-Startup Review'},
+    {id:'a5',label:'Team debrief – open observations discussed',element:'Employee Participation'},
+    {id:'a6',label:'Compliance audit item progressed (as per schedule)',element:'Compliance Audits'},
+  ]},
+  { key:'evening', label:'Evening & Closeout', icon:'🌙', time:'18:00–20:00', tasks:[
+    {id:'e1',label:'End-of-day PTW closeout – all permits returned',element:'Safe Work Practices'},
+    {id:'e2',label:'Incident & near-miss log updated',element:'Incident Investigation'},
+    {id:'e3',label:'PSMS action tracker reviewed – overdue items escalated',element:'Management Review'},
+    {id:'e4',label:'Handover notes prepared for night OIM / supervisor',element:'Management of Change'},
+    {id:'e5',label:'Daily PSMS performance score logged',element:'Management Review'},
+  ]},
+];
+
+const WEEKLY_TASKS = [
+  {id:'w1',label:'Weekly PSMS leadership review meeting chaired',element:'Management Review'},
+  {id:'w2',label:'Mechanical integrity inspection results reviewed',element:'Mechanical Integrity'},
+  {id:'w3',label:'Emergency response plan tested / table-top exercise',element:'Emergency Planning'},
+  {id:'w4',label:'Contractor PSMS performance scorecard reviewed',element:'Contractor Management'},
+  {id:'w5',label:'Risk register reviewed – new hazards assessed',element:'Process Hazard Analysis'},
+  {id:'w6',label:'Training & competency matrix reviewed',element:'Training & Competency'},
+  {id:'w7',label:'Environmental compliance metrics reviewed',element:'Environmental Management'},
+];
+
+const HITCH_TASKS = [
+  {id:'h1',label:'PSMS hitch performance report submitted to onshore',element:'Management Review'},
+  {id:'h2',label:'MOC register closed out – all changes documented',element:'Management of Change'},
+  {id:'h3',label:'Incident investigation reports finalised & submitted',element:'Incident Investigation'},
+  {id:'h4',label:'Audit findings actioned & evidence uploaded to system',element:'Compliance Audits'},
+  {id:'h5',label:'Training records updated for all hitch personnel',element:'Training & Competency'},
+  {id:'h6',label:'Handover dossier prepared for incoming OIM',element:'Management of Change'},
+];
+
+const EC = {
+  'Management of Change':'#f59e0b','Incident Investigation':'#ef4444',
+  'Safe Work Practices':'#10b981','Training & Competency':'#6366f1',
+  'Mechanical Integrity':'#0ea5e9','Environmental Management':'#22c55e',
+  'Process Safety Info':'#8b5cf6','Contractor Management':'#f97316',
+  'Operating Procedures':'#14b8a6','Employee Participation':'#ec4899',
+  'Emergency Planning':'#dc2626','Pre-Startup Review':'#a78bfa',
+  'Compliance Audits':'#64748b','Process Hazard Analysis':'#b45309',
+  'Management Review':'#1d4ed8',
+};
+
+const RISK_MATRIX = [
+  ['LOW','LOW','LOW','MEDIUM','HIGH'],
+  ['LOW','LOW','MEDIUM','HIGH','HIGH'],
+  ['LOW','MEDIUM','HIGH','HIGH','EXTREME'],
+  ['MEDIUM','HIGH','HIGH','EXTREME','EXTREME'],
+  ['HIGH','HIGH','EXTREME','EXTREME','EXTREME'],
+];
+const RCFG = {
+  LOW:    {color:'#16a34a',bg:'#052e16',border:'#166534',label:'LOW RISK',    action:'Manage by routine procedures. Monitor & review.'},
+  MEDIUM: {color:'#ca8a04',bg:'#1c1400',border:'#854d0e',label:'MEDIUM RISK', action:'OIM awareness required. Additional controls & monitoring needed.'},
+  HIGH:   {color:'#ea580c',bg:'#1c0a00',border:'#9a3412',label:'HIGH RISK',   action:'OIM sign-off required. Work must not proceed without additional controls.'},
+  EXTREME:{color:'#dc2626',bg:'#1c0000',border:'#991b1b',label:'EXTREME RISK',action:'STOP WORK. Immediate escalation to onshore management required.'},
+};
+const LIKELIHOOD = ['Rare','Unlikely','Possible','Likely','Almost Certain'];
+const CONSEQUENCE = ['Negligible','Minor','Moderate','Major','Catastrophic'];
+const CONS_DETAIL = [
+  {people:'No injury / first aid only',asset:'Minor damage <$10K',env:'No environmental impact',rep:'No media attention'},
+  {people:'Minor injury – restricted work',asset:'Localised damage $10K–$100K',env:'Minor localised impact',rep:'Local media attention'},
+  {people:'Lost time injury / single TRIR',asset:'Significant damage $100K–$1M',env:'Moderate impact – remediation required',rep:'National media / regulatory notice'},
+  {people:'Permanent disability / single fatality',asset:'Major damage $1M–$10M',env:'Major environmental damage',rep:'National/international media'},
+  {people:'Multiple fatalities / mass casualties',asset:'Asset loss >$10M',env:'Massive irreversible environmental damage',rep:'International crisis / licence to operate'},
+];
+const HAZARD_CATS = ['Process Safety (HC Release / Fire / Explosion)','Mechanical / Lifting & Rigging','Electrical / LOTO','Working at Height','Confined Space Entry','Dropped Objects','H2S / Toxic Gas Exposure','Environmental Discharge','Marine / Crane Operations','Personnel / Occupational Safety','Weather / Environmental','Contractor Activity','Simultaneous Operations (SIMOPS)','Other'];
+const CONTROL_OPTS = ['Elimination / Substitution','Engineering Controls','Isolation / LOTO','PTW / Safe Work Practices','PPE','Additional Supervision','Toolbox Talk / JSA','Restrict Access / Exclusion Zone','Monitoring / Gas Detection','Emergency Response Plan'];
+
+const AAR_TYPES = ['Incident / Near-Miss','Emergency Drill / Muster Exercise','SIMOPS Event','Process Upset / Deviation','Environmental Release','Dropped Object','Equipment Failure / Critical Defect','Permit to Work Non-Conformance','Contractor Non-Conformance','Audit / Inspection Finding','Planned Maintenance Activity','Production Critical Event','Other'];
+const SEV_LEVELS = [
+  {v:'1',label:'Level 1 – Near-Miss / Observation',color:'#16a34a',bg:'#052e16',border:'#166534'},
+  {v:'2',label:'Level 2 – Minor Incident / First Aid',color:'#ca8a04',bg:'#1c1400',border:'#854d0e'},
+  {v:'3',label:'Level 3 – Recordable / Reportable',color:'#ea580c',bg:'#1c0a00',border:'#9a3412'},
+  {v:'4',label:'Level 4 – Serious / LTI / Major Asset',color:'#dc2626',bg:'#1c0000',border:'#991b1b'},
+  {v:'5',label:'Level 5 – Fatality / Catastrophic',color:'#7c3aed',bg:'#1e0040',border:'#6d28d9'},
+];
+const CAUSAL_FACTORS = [
+  {id:'cf1',cat:'Immediate Causes',label:'Unsafe Act – Procedure not followed'},
+  {id:'cf2',cat:'Immediate Causes',label:'Unsafe Act – Unauthorised action taken'},
+  {id:'cf3',cat:'Immediate Causes',label:'Unsafe Act – Inadequate communication'},
+  {id:'cf4',cat:'Immediate Causes',label:'Unsafe Condition – Equipment defect / failure'},
+  {id:'cf5',cat:'Immediate Causes',label:'Unsafe Condition – Inadequate guarding / barriers'},
+  {id:'cf6',cat:'Immediate Causes',label:'Unsafe Condition – Environmental / weather conditions'},
+  {id:'cf7',cat:'Underlying Causes',label:'Job Factors – Inadequate procedures / work instructions'},
+  {id:'cf8',cat:'Underlying Causes',label:'Job Factors – Inadequate tools / equipment'},
+  {id:'cf9',cat:'Underlying Causes',label:'Job Factors – Inadequate supervision'},
+  {id:'cf10',cat:'Underlying Causes',label:'Job Factors – Time pressure / production priority'},
+  {id:'cf11',cat:'Underlying Causes',label:'Personal Factors – Insufficient training / competency'},
+  {id:'cf12',cat:'Underlying Causes',label:'Personal Factors – Fatigue / physical condition'},
+  {id:'cf13',cat:'Underlying Causes',label:'Personal Factors – Situational awareness failure'},
+  {id:'cf14',cat:'Underlying Causes',label:'Personal Factors – Risk perception gap'},
+  {id:'cf15',cat:'Root Causes (PSMS Failures)',label:'Management System – Inadequate risk assessment'},
+  {id:'cf16',cat:'Root Causes (PSMS Failures)',label:'Management System – MOC process not followed'},
+  {id:'cf17',cat:'Root Causes (PSMS Failures)',label:'Management System – PTW system deficiency'},
+  {id:'cf18',cat:'Root Causes (PSMS Failures)',label:'Management System – Inspection / MI programme gap'},
+  {id:'cf19',cat:'Root Causes (PSMS Failures)',label:'Management System – Emergency response deficiency'},
+  {id:'cf20',cat:'Root Causes (PSMS Failures)',label:'Management System – Leadership / culture factor'},
+];
+const WENT_WELL = ['Emergency response / muster was timely and effective','Stop Work Authority was exercised appropriately','PTW system contained the hazard effectively','Team communication was clear and coordinated','Barriers / controls performed as intended','Incident reporting was prompt and accurate','Leadership response and support was effective'];
+const WENT_WRONG = ['Hazard was not identified prior to task commencement','Risk assessment / JSA was inadequate or not completed','Procedure was unavailable, unclear, or not followed','Supervision was insufficient for the task risk level','Barriers failed or were not in place','Communication between teams broke down','MOC process was bypassed or not initiated'];
+const IMPROVEMENT_AREAS = ['Revise / create procedure or work instruction','Update risk assessment for this activity','Conduct additional training / competency verification','Raise MOC for engineering or process change','Increase supervision frequency for this activity','Improve pre-job briefing / toolbox talk standard','Upgrade PTW requirements for this task type','Schedule targeted inspection / integrity check','Communicate learnings across installation / fleet','Escalate to onshore for PSMS system review'];
+
+// ─── STORAGE ──────────────────────────────────────────────────────────────────
+const LS = {
+  get: (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch(e) { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} },
+};
+
+// ─── UTILS ────────────────────────────────────────────────────────────────────
+const todayKey = () => new Date().toISOString().split('T')[0];
+const fmtDate = d => { try { return new Date(d+'T00:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); } catch(e) { return d; } };
+const fmtTime = ts => { try { return new Date(ts).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}); } catch(e) { return ''; } };
+const hitchDay = (s,d) => Math.floor((new Date(d+'T00:00:00') - new Date(s+'T00:00:00')) / 86400000) + 1;
+const allTasks = () => PSMS_SECTIONS.flatMap(s => s.tasks);
+const calcScore = dd => {
+  if (!dd?.checks) return 0;
+  const all = allTasks();
+  return Math.round(all.filter(t => dd.checks[t.id]?.done).length / all.length * 100);
+};
+const sColor = s => s >= 90 ? '#10b981' : s >= 70 ? '#f59e0b' : '#ef4444';
+const weekDates = (start, wk) => {
+  const st = new Date(start+'T00:00:00');
+  st.setDate(st.getDate() + (wk-1)*7);
+  return Array.from({length:7}, (_,i) => { const d = new Date(st); d.setDate(d.getDate()+i); return d.toISOString().split('T')[0]; });
+};
+const getRisk = (l,c) => (l && c) ? RISK_MATRIX[l-1][c-1] : null;
+
+// ─── SHARED COMPONENTS ────────────────────────────────────────────────────────
+const S = {
+  card: { background:'#0d1929', border:'1px solid #1e293b', borderRadius:12, padding:16, marginBottom:14 },
+  inp: { display:'block', width:'100%', background:'#070d1a', border:'1px solid #1e3a5f', borderRadius:8, color:'#e2e8f0', fontSize:14, padding:'10px 12px', outline:'none', boxSizing:'border-box', fontFamily:'inherit' },
+  lbl: { display:'block', fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase', letterSpacing:'0.08em', marginBottom:5, marginTop:10 },
+  bigbtn: { display:'block', width:'100%', padding:'13px 0', borderRadius:10, border:'none', background:'linear-gradient(135deg,#1e6fb5,#1e3a8a)', color:'#fff', fontSize:15, fontWeight:800, cursor:'pointer', marginBottom:14 },
+  backbtn: { background:'none', border:'none', color:'#3b82f6', fontWeight:700, fontSize:14, cursor:'pointer', padding:0, marginBottom:14, display:'block' },
+};
+
+function ScoreRing({ score, size=72 }) {
+  const r = (size-10)/2, circ = 2*Math.PI*r, dash = (score/100)*circ;
+  const c = sColor(score);
+  return (
+    <svg width={size} height={size} style={{transform:'rotate(-90deg)',flexShrink:0}}>
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#1e293b" strokeWidth={8}/>
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={c} strokeWidth={8}
+        strokeDasharray={`${dash.toFixed(1)} ${circ.toFixed(1)}`} strokeLinecap="round"
+        style={{transition:'stroke-dasharray 0.5s ease'}}/>
+      <text x={size/2} y={size/2} textAnchor="middle" dominantBaseline="middle"
+        style={{fontSize:size*0.24, fontWeight:800, fill:c, transform:`rotate(90deg)`, transformOrigin:`${size/2}px ${size/2}px`}}>
+        {score}%
+      </text>
+    </svg>
+  );
+}
+
+function Badge({ label, color }) {
+  return <span style={{fontSize:10, fontWeight:700, padding:'2px 6px', borderRadius:4, background:color+'22', color, border:`1px solid ${color}44`, whiteSpace:'nowrap'}}>{label}</span>;
+}
+
+function RiskPill({ level, large=false }) {
+  if (!level) return null;
+  const cfg = RCFG[level];
+  return (
+    <div style={{display:'inline-flex', alignItems:'center', gap:6, background:cfg.bg, border:`1px solid ${cfg.border}`, borderRadius:8, padding:large?'8px 16px':'4px 10px'}}>
+      <div style={{width:large?10:7, height:large?10:7, borderRadius:'50%', background:cfg.color, flexShrink:0}}/>
+      <span style={{fontSize:large?16:12, fontWeight:800, color:cfg.color}}>{cfg.label}</span>
+    </div>
+  );
+}
+
+function CheckOption({ label, checked, onToggle, color='#3b82f6' }) {
+  return (
+    <div onClick={onToggle} style={{display:'flex', alignItems:'flex-start', gap:10, padding:'9px 12px', marginBottom:6, borderRadius:8, cursor:'pointer', background:checked?'#0f2744':'#070d1a', border:`1px solid ${checked?color+'88':'#1e293b'}`, transition:'all 0.15s'}}>
+      <div style={{width:20, height:20, borderRadius:5, border:`2px solid ${checked?color:'#334155'}`, background:checked?color:'transparent', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0, marginTop:1}}>
+        {checked && <span style={{color:'#fff', fontSize:12, fontWeight:900}}>✓</span>}
+      </div>
+      <span style={{fontSize:13, color:checked?'#e2e8f0':'#64748b', fontWeight:checked?600:400, lineHeight:1.4}}>{label}</span>
+    </div>
+  );
+}
+
+function MatrixGrid({ selL, selC, onSelect }) {
+  return (
+    <div style={{overflowX:'auto', marginTop:12}}>
+      <table style={{borderCollapse:'collapse', width:'100%', minWidth:280}}>
+        <thead>
+          <tr>
+            <td style={{width:64, padding:'3px 5px', fontSize:9, color:'#334155', fontWeight:700}}>L\C→</td>
+            {CONSEQUENCE.map((c,i) => (
+              <td key={i} style={{textAlign:'center', padding:'3px 2px', fontSize:9, color:'#94a3b8', fontWeight:700}}>
+                <div style={{fontSize:13, fontWeight:900}}>{i+1}</div>
+                <div style={{fontSize:8, color:'#475569'}}>{c}</div>
+              </td>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {[5,4,3,2,1].map(l => (
+            <tr key={l}>
+              <td style={{padding:'2px 5px', fontSize:9, color:'#94a3b8', fontWeight:700, whiteSpace:'nowrap'}}>
+                <span style={{fontSize:12, fontWeight:900}}>{l}</span> {LIKELIHOOD[l-1]}
+              </td>
+              {[1,2,3,4,5].map(c => {
+                const risk = RISK_MATRIX[l-1][c-1], cfg = RCFG[risk];
+                const sel = selL===l && selC===c;
+                return (
+                  <td key={c} style={{textAlign:'center', padding:2, cursor:'pointer'}} onClick={() => onSelect(l,c)}>
+                    <div style={{background:sel?cfg.color:cfg.bg, border:`2px solid ${sel?'#fff':cfg.border}`, borderRadius:5, padding:'6px 2px', minWidth:42, transform:sel?'scale(1.1)':'scale(1)', transition:'all 0.15s', boxShadow:sel?`0 0 10px ${cfg.color}88`:'none'}}>
+                      <div style={{fontSize:8, fontWeight:800, color:sel?'#fff':cfg.color, letterSpacing:'0.04em'}}>{risk}</div>
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ─── TASK ROW ─────────────────────────────────────────────────────────────────
+function TaskRow({ task, checked, ts, note, onToggle, onNote }) {
+  const [open, setOpen] = useState(false);
+  const [noteVal, setNoteVal] = useState(note||'');
+  const color = EC[task.element]||'#64748b';
+  return (
+    <div style={{background:checked?'#0f172a':'#0d1929', border:`1px solid ${checked?color+'55':'#1e293b'}`, borderRadius:10, marginBottom:8, overflow:'hidden'}}>
+      <div style={{display:'flex', alignItems:'center', gap:10, padding:'11px 12px', cursor:'pointer'}} onClick={() => onToggle(!checked)}>
+        <div style={{width:23, height:23, borderRadius:6, border:`2px solid ${checked?color:'#334155'}`, background:checked?color:'transparent', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0, transition:'all 0.15s'}}>
+          {checked && <span style={{color:'#fff', fontSize:13, fontWeight:900}}>✓</span>}
+        </div>
+        <div style={{flex:1, minWidth:0}}>
+          <div style={{fontSize:13, fontWeight:600, color:checked?'#64748b':'#e2e8f0', textDecoration:checked?'line-through':'none'}}>{task.label}</div>
+          <div style={{display:'flex', alignItems:'center', gap:6, marginTop:3, flexWrap:'wrap'}}>
+            <Badge label={task.element} color={color}/>
+            {checked && ts && <span style={{fontSize:11, color:'#475569'}}>✓ {fmtTime(ts)}</span>}
+          </div>
+        </div>
+        <button onClick={e => {e.stopPropagation(); setOpen(!open);}} style={{background:'none', border:'none', color:'#475569', fontSize:16, cursor:'pointer', padding:'0 3px'}}>{open?'▲':'▼'}</button>
+      </div>
+      {open && (
+        <div style={{padding:'0 12px 12px', borderTop:'1px solid #1e293b'}}>
+          <textarea value={noteVal} onChange={e=>setNoteVal(e.target.value)} onBlur={()=>onNote(noteVal)} placeholder="Add observation or note…" rows={3}
+            style={{...S.inp, marginTop:10, resize:'vertical', fontSize:13}}/>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── SECTION BLOCK ────────────────────────────────────────────────────────────
+function SectionBlock({ section, dayData, onToggle, onNote }) {
+  const [open, setOpen] = useState(true);
+  const done = section.tasks.filter(t => dayData?.checks?.[t.id]?.done).length;
+  return (
+    <div style={{marginBottom:18}}>
+      <div style={{display:'flex', alignItems:'center', gap:10, marginBottom:10, cursor:'pointer', userSelect:'none'}} onClick={() => setOpen(!open)}>
+        <span style={{fontSize:20}}>{section.icon}</span>
+        <div style={{flex:1}}>
+          <div style={{fontSize:15, fontWeight:800, color:'#e2e8f0'}}>{section.label}</div>
+          <div style={{fontSize:11, color:'#475569'}}>{section.time} · {done}/{section.tasks.length} complete</div>
+        </div>
+        <div style={{background:done===section.tasks.length?'#10b98133':'#1e293b', color:done===section.tasks.length?'#10b981':'#64748b', padding:'2px 9px', borderRadius:20, fontSize:12, fontWeight:700}}>{done}/{section.tasks.length}</div>
+        <span style={{color:'#334155', fontSize:13}}>{open?'▲':'▼'}</span>
+      </div>
+      {open && section.tasks.map(task => (
+        <TaskRow key={task.id} task={task}
+          checked={dayData?.checks?.[task.id]?.done||false}
+          ts={dayData?.checks?.[task.id]?.ts}
+          note={dayData?.checks?.[task.id]?.note||''}
+          onToggle={v => onToggle(task.id, v)}
+          onNote={n => onNote(task.id, n)}/>
+      ))}
+    </div>
+  );
+}
+
+// ─── DAILY VIEW ───────────────────────────────────────────────────────────────
+function DailyView({ data, setData, hitchStart }) {
+  const today = todayKey();
+  const dd = data[today]||{checks:{}};
+  const score = calcScore(dd);
+  const done = allTasks().filter(t => dd?.checks?.[t.id]?.done).length;
+  const hd = hitchStart ? hitchDay(hitchStart, today) : '–';
+  const [note, setNote] = useState(dd.dailyNote||'');
+
+  const toggle = (taskId, val) => {
+    setData(prev => {
+      const u = JSON.parse(JSON.stringify(prev));
+      if (!u[today]) u[today] = {checks:{}, dailyNote:''};
+      u[today].checks[taskId] = {done:val, ts:val?Date.now():null, note:u[today].checks[taskId]?.note||''};
+      LS.set('psms_data', u);
+      return u;
+    });
+  };
+  const setNote2 = (taskId, n) => {
+    setData(prev => {
+      const u = JSON.parse(JSON.stringify(prev));
+      if (!u[today]) u[today] = {checks:{}, dailyNote:''};
+      if (!u[today].checks[taskId]) u[today].checks[taskId] = {done:false, ts:null, note:''};
+      u[today].checks[taskId].note = n;
+      LS.set('psms_data', u);
+      return u;
+    });
+  };
+  const saveDailyNote = val => {
+    setData(prev => {
+      const u = JSON.parse(JSON.stringify(prev));
+      if (!u[today]) u[today] = {checks:{}, dailyNote:''};
+      u[today].dailyNote = val;
+      LS.set('psms_data', u);
+      return u;
+    });
+  };
+
+  return (
+    <div>
+      <div style={{background:'linear-gradient(135deg,#0c1a2e,#0f2744)', border:'1px solid #1e3a5f', borderRadius:16, padding:'18px 20px', marginBottom:20, display:'flex', alignItems:'center', gap:16}}>
+        <ScoreRing score={score} size={80}/>
+        <div style={{flex:1}}>
+          <div style={{fontSize:11, fontWeight:700, color:'#1e6fb5', textTransform:'uppercase', letterSpacing:'0.1em'}}>{hitchStart?`Hitch Day ${hd} of 14`:'Today'}</div>
+          <div style={{fontSize:19, fontWeight:900, color:'#f0f6ff', marginTop:2}}>{fmtDate(today)}</div>
+          <div style={{fontSize:13, color:'#64748b', marginTop:4}}>
+            {done} of {allTasks().length} tasks complete
+            {score===100 && <span style={{color:'#10b981', marginLeft:8, fontWeight:700}}>✦ Perfect Day</span>}
+          </div>
+        </div>
+      </div>
+      {PSMS_SECTIONS.map(section => (
+        <SectionBlock key={section.key} section={section} dayData={dd} onToggle={toggle} onNote={setNote2}/>
+      ))}
+      <div style={S.card}>
+        <div style={{fontSize:14, fontWeight:800, color:'#e2e8f0', marginBottom:10}}>📋 Daily OIM Notes</div>
+        <textarea value={note} onChange={e=>setNote(e.target.value)} onBlur={e=>saveDailyNote(e.target.value)}
+          placeholder="Record key decisions, observations, personnel issues, production events…" rows={5}
+          style={{...S.inp, resize:'vertical', lineHeight:1.6}}/>
+      </div>
+    </div>
+  );
+}
+
+// ─── WEEK VIEW ────────────────────────────────────────────────────────────────
+function WeekView({ data, setData, hitchStart }) {
+  if (!hitchStart) return <div style={{textAlign:'center', padding:40, color:'#475569'}}>Set hitch start date in Settings.</div>;
+  const today = todayKey();
+  const week1 = weekDates(hitchStart,1), week2 = weekDates(hitchStart,2);
+  const wc = data.__weekly||{};
+
+  const toggleWeekly = id => {
+    setData(prev => {
+      const u = JSON.parse(JSON.stringify(prev));
+      if (!u.__weekly) u.__weekly = {};
+      const was = u.__weekly[id]?.done;
+      u.__weekly[id] = {done:!was, ts:!was?Date.now():null};
+      LS.set('psms_data', u);
+      return u;
+    });
+  };
+
+  const DayCard = ({ dateStr }) => {
+    const dd = data[dateStr]||{};
+    const score = calcScore(dd);
+    const isPast = dateStr <= today, isToday = dateStr === today;
+    const dayNum = new Date(dateStr+'T00:00:00').getDate();
+    const dayName = new Date(dateStr+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short'});
+    return (
+      <div style={{background:isToday?'#0f2744':'#0d1929', border:`1px solid ${isToday?'#1e6fb5':'#1e293b'}`, borderRadius:10, padding:'8px 4px', textAlign:'center', opacity:isPast||isToday?1:0.4}}>
+        <div style={{fontSize:9, color:'#475569', fontWeight:700, textTransform:'uppercase'}}>{dayName}</div>
+        <div style={{fontSize:17, fontWeight:900, color:'#e2e8f0', margin:'2px 0'}}>{dayNum}</div>
+        <ScoreRing score={isPast?score:0} size={46}/>
+        {isToday && <div style={{fontSize:9, color:'#1e6fb5', fontWeight:700, marginTop:2}}>TODAY</div>}
+      </div>
+    );
+  };
+
+  return (
+    <div>
+      <div style={{fontSize:12, fontWeight:700, color:'#475569', marginBottom:8, textTransform:'uppercase', letterSpacing:'0.1em'}}>Week 1 — Days 1–7</div>
+      <div style={{display:'grid', gridTemplateColumns:'repeat(7,1fr)', gap:5, marginBottom:16}}>
+        {week1.map(d => <DayCard key={d} dateStr={d}/>)}
+      </div>
+      <div style={{fontSize:12, fontWeight:700, color:'#475569', marginBottom:8, textTransform:'uppercase', letterSpacing:'0.1em'}}>Week 2 — Days 8–14</div>
+      <div style={{display:'grid', gridTemplateColumns:'repeat(7,1fr)', gap:5, marginBottom:20}}>
+        {week2.map(d => <DayCard key={d} dateStr={d}/>)}
+      </div>
+      <div style={S.card}>
+        <div style={{fontSize:14, fontWeight:800, color:'#e2e8f0', marginBottom:12}}>📅 Weekly PSMS Tasks</div>
+        {WEEKLY_TASKS.map(task => {
+          const checked = wc[task.id]?.done, ts = wc[task.id]?.ts, color = EC[task.element]||'#64748b';
+          return (
+            <div key={task.id} style={{display:'flex', alignItems:'center', gap:10, padding:'10px 0', borderBottom:'1px solid #1e293b', cursor:'pointer'}} onClick={() => toggleWeekly(task.id)}>
+              <div style={{width:22, height:22, borderRadius:5, flexShrink:0, border:`2px solid ${checked?color:'#334155'}`, background:checked?color:'transparent', display:'flex', alignItems:'center', justifyContent:'center'}}>
+                {checked && <span style={{color:'#fff', fontSize:12, fontWeight:900}}>✓</span>}
+              </div>
+              <div style={{flex:1}}>
+                <div style={{fontSize:13, fontWeight:600, color:checked?'#64748b':'#cbd5e1', textDecoration:checked?'line-through':'none'}}>{task.label}</div>
+                <div style={{display:'flex', gap:6, marginTop:3, flexWrap:'wrap'}}>
+                  <Badge label={task.element} color={color}/>
+                  {checked && ts && <span style={{fontSize:11, color:'#475569'}}>{fmtTime(ts)}</span>}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─── OVERVIEW ─────────────────────────────────────────────────────────────────
+function OverviewView({ data, setData, hitchStart }) {
+  if (!hitchStart) return <div style={{textAlign:'center', padding:40, color:'#475569'}}>Set hitch start date in Settings.</div>;
+  const today = todayKey();
+  const allDays = [...weekDates(hitchStart,1), ...weekDates(hitchStart,2)];
+  const worked = allDays.filter(d => d <= today);
+  const scores = worked.map(d => calcScore(data[d]||{}));
+  const avg = scores.length ? Math.round(scores.reduce((a,b)=>a+b,0)/scores.length) : 0;
+  const hc = data.__hitch||{};
+
+  const toggleHitch = id => {
+    setData(prev => {
+      const u = JSON.parse(JSON.stringify(prev));
+      if (!u.__hitch) u.__hitch = {};
+      const was = u.__hitch[id]?.done;
+      u.__hitch[id] = {done:!was, ts:!was?Date.now():null};
+      LS.set('psms_data', u);
+      return u;
+    });
+  };
+
+  return (
+    <div>
+      <div style={{background:'linear-gradient(135deg,#0c1a2e,#0f2744)', border:'1px solid #1e3a5f', borderRadius:16, padding:20, marginBottom:18}}>
+        <div style={{fontSize:11, fontWeight:700, color:'#1e6fb5', letterSpacing:'0.1em', textTransform:'uppercase'}}>14-Day Hitch Overview</div>
+        <div style={{fontSize:12, color:'#64748b', marginTop:3, marginBottom:16}}>{fmtDate(hitchStart)} → {fmtDate(allDays[13]||hitchStart)}</div>
+        <div style={{display:'flex', gap:18, alignItems:'center'}}>
+          <div style={{textAlign:'center', flexShrink:0}}>
+            <ScoreRing score={avg} size={84}/>
+            <div style={{fontSize:11, color:'#64748b', marginTop:5}}>Avg Score</div>
+          </div>
+          <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:9, flex:1}}>
+            {[
+              {label:'Days Worked', val:worked.length, unit:`/ ${allDays.length}`},
+              {label:'Perfect Days', val:scores.filter(s=>s===100).length, unit:'days'},
+              {label:'Best Score', val:scores.length?Math.max(...scores):0, unit:'%'},
+              {label:'Days ≥80%', val:scores.filter(s=>s>=80).length, unit:'days'},
+            ].map(stat => (
+              <div key={stat.label} style={{background:'#070d1a', borderRadius:9, padding:'10px 12px'}}>
+                <div style={{fontSize:21, fontWeight:900, color:'#f0f6ff'}}>{stat.val}<span style={{fontSize:12, color:'#475569'}}> {stat.unit}</span></div>
+                <div style={{fontSize:11, color:'#475569', marginTop:2}}>{stat.label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div style={S.card}>
+        <div style={{fontSize:14, fontWeight:800, color:'#e2e8f0', marginBottom:12}}>Daily Performance</div>
+        {allDays.map((d,i) => {
+          const s = data[d] ? calcScore(data[d]) : null;
+          const isPast = d <= today;
+          const c = !isPast ? '#1e293b' : sColor(s||0);
+          return (
+            <div key={d} style={{display:'flex', alignItems:'center', gap:8, marginBottom:7}}>
+              <div style={{width:50, fontSize:11, color:'#475569', fontWeight:600}}>Day {i+1}</div>
+              <div style={{flex:1, height:9, background:'#0f172a', borderRadius:5, overflow:'hidden'}}>
+                <div style={{width:`${isPast?(s||0):0}%`, height:'100%', background:c, borderRadius:5, transition:'width 0.4s ease'}}/>
+              </div>
+              <div style={{width:32, fontSize:11, fontWeight:700, color:isPast?c:'#1e293b', textAlign:'right'}}>{isPast?`${s}%`:'–'}</div>
+              {s===100 && <span style={{fontSize:13}}>⭐</span>}
+            </div>
+          );
+        })}
+      </div>
+
+      <div style={S.card}>
+        <div style={{fontSize:14, fontWeight:800, color:'#e2e8f0', marginBottom:12}}>🏁 End-of-Hitch Closeout</div>
+        {HITCH_TASKS.map(task => {
+          const checked = hc[task.id]?.done, color = EC[task.element]||'#64748b';
+          return (
+            <div key={task.id} style={{display:'flex', alignItems:'center', gap:10, padding:'10px 0', borderBottom:'1px solid #1e293b', cursor:'pointer'}} onClick={() => toggleHitch(task.id)}>
+              <div style={{width:22, height:22, borderRadius:5, flexShrink:0, border:`2px solid ${checked?color:'#334155'}`, background:checked?color:'transparent', display:'flex', alignItems:'center', justifyContent:'center'}}>
+                {checked && <span style={{color:'#fff', fontSize:12, fontWeight:900}}>✓</span>}
+              </div>
+              <div style={{flex:1}}>
+                <div style={{fontSize:13, fontWeight:600, color:checked?'#64748b':'#cbd5e1', textDecoration:checked?'line-through':'none'}}>{task.label}</div>
+                <Badge label={task.element} color={color}/>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─── RISK VIEW ────────────────────────────────────────────────────────────────
+function blankRisk() { return {id:null,title:'',hazardCategory:'',hazardDescription:'',location:'',affectedPersonnel:'',initialL:0,initialC:0,controls:[],additionalControls:'',residualL:0,residualC:0,assessedBy:'',date:todayKey(),status:'Open',notes:''}; }
+
+function RiskView() {
+  const [mode, setMode] = useState('list');
+  const [risks, setRisks] = useState(() => LS.get('psms_risks')||[]);
+  const [cur, setCur] = useState(null);
+  const [step, setStep] = useState(1);
+
+  const save = arr => { LS.set('psms_risks', arr); setRisks(arr); };
+  const commit = () => {
+    const idx = risks.findIndex(r => r.id===cur.id);
+    save(idx>=0 ? risks.map(r=>r.id===cur.id?cur:r) : [cur,...risks]);
+    setMode('list');
+  };
+  const del = id => save(risks.filter(r=>r.id!==id));
+  const iRisk = cur ? getRisk(cur.initialL, cur.initialC) : null;
+  const rRisk = cur ? getRisk(cur.residualL, cur.residualC) : null;
+
+  if (mode==='list') {
+    const counts = {EXTREME:0,HIGH:0,MEDIUM:0,LOW:0};
+    risks.forEach(a => { const r=getRisk(a.residualL,a.residualC)||getRisk(a.initialL,a.initialC); if(r&&counts[r]!==undefined)counts[r]++; });
+    return (
+      <div>
+        <div style={S.card}>
+          <div style={{fontSize:14, fontWeight:800, color:'#e2e8f0', marginBottom:12}}>ExxonMobil 5×5 Risk Matrix</div>
+          <MatrixGrid selL={-1} selC={-1} onSelect={()=>{}}/>
+          <div style={{display:'flex', flexWrap:'wrap', gap:6, marginTop:12}}>
+            {['LOW','MEDIUM','HIGH','EXTREME'].map(k => {
+              const cfg=RCFG[k];
+              return <div key={k} style={{display:'flex',alignItems:'center',gap:5,background:cfg.bg,border:`1px solid ${cfg.border}`,borderRadius:6,padding:'4px 8px'}}>
+                <div style={{width:8,height:8,borderRadius:'50%',background:cfg.color}}/><span style={{fontSize:10,fontWeight:700,color:cfg.color}}>{cfg.label}</span>
+              </div>;
+            })}
+          </div>
+        </div>
+        <div style={{display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:7, marginBottom:14}}>
+          {['EXTREME','HIGH','MEDIUM','LOW'].map(k => {
+            const cfg=RCFG[k];
+            return <div key={k} style={{background:cfg.bg,border:`1px solid ${cfg.border}`,borderRadius:9,padding:'10px 6px',textAlign:'center'}}>
+              <div style={{fontSize:22,fontWeight:900,color:cfg.color}}>{counts[k]}</div>
+              <div style={{fontSize:9,fontWeight:700,color:cfg.color}}>{k}</div>
+            </div>;
+          })}
+        </div>
+        <button style={S.bigbtn} onClick={()=>{setCur({...blankRisk(),id:Date.now()});setStep(1);setMode('form');}}>+ New Risk Assessment</button>
+        {risks.length===0 && <div style={{textAlign:'center',padding:30,color:'#334155',fontSize:14}}>No risk assessments yet.</div>}
+        {risks.map((a,i) => {
+          const r=getRisk(a.residualL,a.residualC)||getRisk(a.initialL,a.initialC), cfg=r?RCFG[r]:null;
+          return (
+            <div key={a.id} style={{background:'#0d1929',border:`1px solid ${cfg?cfg.border:'#1e293b'}`,borderRadius:11,padding:13,marginBottom:9}}>
+              <div style={{fontSize:14,fontWeight:800,color:'#f0f6ff',marginBottom:2}}>{a.title||'Untitled Assessment'}</div>
+              <div style={{fontSize:12,color:'#475569',marginBottom:8}}>{a.hazardCategory||'—'} · {a.date}</div>
+              {r && <div style={{marginBottom:8}}><RiskPill level={r}/></div>}
+              <div style={{display:'flex',gap:7}}>
+                <button style={{...S.bigbtn,flex:1,marginBottom:0,fontSize:12,padding:'8px 0'}} onClick={()=>{setCur(a);setMode('detail');}}>View</button>
+                <button style={{flex:1,padding:'8px 0',borderRadius:8,border:'1px solid #1e3a5f',background:'#0f172a',color:'#94a3b8',fontWeight:700,fontSize:12,cursor:'pointer'}} onClick={()=>{setCur(JSON.parse(JSON.stringify(a)));setStep(1);setMode('form');}}>Edit</button>
+                <button style={{padding:'8px 12px',borderRadius:8,border:'1px solid #7f1d1d',background:'#1c0000',color:'#ef4444',fontWeight:700,fontSize:12,cursor:'pointer'}} onClick={()=>del(a.id)}>🗑</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (mode==='detail') {
+    const ir=getRisk(cur.initialL,cur.initialC), rr=getRisk(cur.residualL,cur.residualC);
+    return (
+      <div>
+        <button style={S.backbtn} onClick={()=>setMode('list')}>← Back to Register</button>
+        <div style={S.card}>
+          <div style={{fontSize:17,fontWeight:900,color:'#f0f6ff',marginBottom:3}}>{cur.title||'Untitled'}</div>
+          <div style={{fontSize:12,color:'#475569',marginBottom:12}}>{cur.date} · {cur.assessedBy||'—'}</div>
+          <div style={{display:'flex',gap:14,flexWrap:'wrap'}}>
+            {ir && <div><div style={{fontSize:10,color:'#475569',marginBottom:3}}>INITIAL RISK</div><RiskPill level={ir}/></div>}
+            {rr && <div><div style={{fontSize:10,color:'#475569',marginBottom:3}}>RESIDUAL RISK</div><RiskPill level={rr}/></div>}
+          </div>
+        </div>
+        {[{l:'Hazard Category',v:cur.hazardCategory},{l:'Location',v:cur.location},{l:'Hazard Description',v:cur.hazardDescription}].map(f => f.v && (
+          <div key={f.l} style={S.card}><div style={{fontSize:11,fontWeight:700,color:'#475569',textTransform:'uppercase',marginBottom:4}}>{f.l}</div><div style={{fontSize:13,color:'#94a3b8'}}>{f.v}</div></div>
+        ))}
+        {cur.controls?.length>0 && (
+          <div style={S.card}>
+            <div style={{fontSize:11,fontWeight:700,color:'#475569',textTransform:'uppercase',marginBottom:8}}>Controls Applied</div>
+            {cur.controls.map(c=><div key={c} style={{fontSize:13,color:'#10b981',padding:'2px 0'}}>✓ {c}</div>)}
+          </div>
+        )}
+        {rr==='EXTREME' && <div style={{background:'#1c0000',border:'1px solid #991b1b',borderRadius:10,padding:13,marginBottom:12}}><div style={{fontSize:14,fontWeight:800,color:'#ef4444'}}>⛔ STOP WORK AUTHORITY</div><div style={{fontSize:12,color:'#fca5a5',marginTop:4}}>Residual risk remains EXTREME. Escalate to onshore management immediately.</div></div>}
+        <button style={S.bigbtn} onClick={()=>{setCur(JSON.parse(JSON.stringify(cur)));setStep(1);setMode('form');}}>Edit Assessment</button>
+      </div>
+    );
+  }
+
+  const update = patch => setCur(p => ({...p,...patch}));
+  const toggleCtrl = ctrl => setCur(p => ({...p, controls: p.controls.includes(ctrl)?p.controls.filter(c=>c!==ctrl):[...p.controls,ctrl]}));
+
+  return (
+    <div>
+      <button style={S.backbtn} onClick={()=>setMode('list')}>← Back</button>
+      <div style={{display:'flex',gap:5,marginBottom:18}}>
+        {[1,2,3,4].map(s=><div key={s} style={{flex:1,height:4,borderRadius:2,background:step>=s?'#3b82f6':'#1e293b',transition:'background 0.3s'}}/>)}
+      </div>
+      <div style={S.card}>
+        {step===1 && <>
+          <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:14}}>Step 1 of 4 — Hazard Identification</div>
+          {[{k:'title',l:'Assessment Title',ph:'e.g. Hot work on deck 3 manifold'},{k:'location',l:'Location',ph:'e.g. Deck 3, South Manifold'},{k:'assessedBy',l:'Assessed By',ph:'OIM / HSE Lead name'},{k:'affectedPersonnel',l:'Affected Personnel',ph:'e.g. Production operators'}].map(f=>(
+            <div key={f.k}><label style={S.lbl}>{f.l}</label><input style={S.inp} value={cur[f.k]||''} onChange={e=>update({[f.k]:e.target.value})} placeholder={f.ph}/></div>
+          ))}
+          <label style={S.lbl}>Hazard Category</label>
+          <select style={S.inp} value={cur.hazardCategory} onChange={e=>update({hazardCategory:e.target.value})}>
+            <option value="">— Select category —</option>
+            {HAZARD_CATS.map(h=><option key={h} value={h}>{h}</option>)}
+          </select>
+          <label style={S.lbl}>Hazard Description</label>
+          <textarea style={{...S.inp,resize:'vertical'}} rows={4} value={cur.hazardDescription||''} onChange={e=>update({hazardDescription:e.target.value})} placeholder="Describe the hazard and potential scenario…"/>
+        </>}
+        {step===2 && <>
+          <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:10}}>Step 2 of 4 — Initial Risk</div>
+          <div style={{fontSize:12,color:'#64748b',background:'#0a1220',border:'1px solid #1e293b',borderRadius:8,padding:11,marginBottom:12}}>Rate risk <strong style={{color:'#94a3b8'}}>BEFORE</strong> any controls are applied.</div>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:12}}>
+            <div>
+              <label style={S.lbl}>Likelihood</label>
+              <select style={S.inp} value={cur.initialL} onChange={e=>update({initialL:+e.target.value})}>
+                <option value={0}>— Select —</option>
+                {LIKELIHOOD.map((l,i)=><option key={i} value={i+1}>{i+1} – {l}</option>)}
+              </select>
+            </div>
+            <div>
+              <label style={S.lbl}>Consequence</label>
+              <select style={S.inp} value={cur.initialC} onChange={e=>update({initialC:+e.target.value})}>
+                <option value={0}>— Select —</option>
+                {CONSEQUENCE.map((c,i)=><option key={i} value={i+1}>{i+1} – {c}</option>)}
+              </select>
+            </div>
+          </div>
+          {iRisk && <div style={{textAlign:'center',marginBottom:12}}><RiskPill level={iRisk} large={true}/><div style={{fontSize:12,color:'#64748b',marginTop:6}}>{RCFG[iRisk].action}</div></div>}
+          <MatrixGrid selL={cur.initialL} selC={cur.initialC} onSelect={(l,c)=>update({initialL:l,initialC:c})}/>
+          {cur.initialC>0 && (
+            <div style={{marginTop:12,background:'#0a1220',border:'1px solid #1e293b',borderRadius:8,padding:12}}>
+              <div style={{fontSize:11,fontWeight:700,color:'#475569',marginBottom:8,textTransform:'uppercase'}}>Consequence Reference — {CONSEQUENCE[cur.initialC-1]}</div>
+              {[['People',CONS_DETAIL[cur.initialC-1].people],['Asset',CONS_DETAIL[cur.initialC-1].asset],['Environment',CONS_DETAIL[cur.initialC-1].env],['Reputation',CONS_DETAIL[cur.initialC-1].rep]].map(([k,v])=>(
+                <div key={k} style={{display:'flex',gap:8,marginBottom:5}}><div style={{width:80,fontSize:11,color:'#334155',fontWeight:700}}>{k}</div><div style={{fontSize:12,color:'#64748b'}}>{v}</div></div>
+              ))}
+            </div>
+          )}
+        </>}
+        {step===3 && <>
+          <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:12}}>Step 3 of 4 — Controls & Mitigations</div>
+          {CONTROL_OPTS.map(ctrl=>{
+            const sel=cur.controls.includes(ctrl);
+            return (
+              <div key={ctrl} onClick={()=>toggleCtrl(ctrl)} style={{display:'flex',alignItems:'center',gap:10,padding:'10px 12px',marginBottom:5,borderRadius:8,cursor:'pointer',background:sel?'#0f2744':'#0d1929',border:`1px solid ${sel?'#1e6fb5':'#1e293b'}`,transition:'all 0.15s'}}>
+                <div style={{width:20,height:20,borderRadius:5,border:`2px solid ${sel?'#3b82f6':'#334155'}`,background:sel?'#3b82f6':'transparent',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
+                  {sel && <span style={{color:'#fff',fontSize:12,fontWeight:900}}>✓</span>}
+                </div>
+                <span style={{fontSize:13,color:sel?'#93c5fd':'#64748b',fontWeight:sel?600:400}}>{ctrl}</span>
+              </div>
+            );
+          })}
+          <label style={S.lbl}>Additional Controls / Comments</label>
+          <textarea style={{...S.inp,resize:'vertical'}} rows={3} value={cur.additionalControls||''} onChange={e=>update({additionalControls:e.target.value})} placeholder="Describe site-specific controls…"/>
+        </>}
+        {step===4 && <>
+          <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:10}}>Step 4 of 4 — Residual Risk & Sign-Off</div>
+          <div style={{fontSize:12,color:'#64748b',background:'#0a1220',border:'1px solid #1e293b',borderRadius:8,padding:11,marginBottom:12}}>Rate risk <strong style={{color:'#94a3b8'}}>AFTER</strong> controls. Target: LOW or MEDIUM.</div>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:12}}>
+            <div>
+              <label style={S.lbl}>Residual Likelihood</label>
+              <select style={S.inp} value={cur.residualL} onChange={e=>update({residualL:+e.target.value})}>
+                <option value={0}>— Select —</option>
+                {LIKELIHOOD.map((l,i)=><option key={i} value={i+1}>{i+1} – {l}</option>)}
+              </select>
+            </div>
+            <div>
+              <label style={S.lbl}>Residual Consequence</label>
+              <select style={S.inp} value={cur.residualC} onChange={e=>update({residualC:+e.target.value})}>
+                <option value={0}>— Select —</option>
+                {CONSEQUENCE.map((c,i)=><option key={i} value={i+1}>{i+1} – {c}</option>)}
+              </select>
+            </div>
+          </div>
+          {rRisk && <div style={{textAlign:'center',marginBottom:12}}><RiskPill level={rRisk} large={true}/><div style={{fontSize:12,color:'#64748b',marginTop:6}}>{RCFG[rRisk].action}</div></div>}
+          <MatrixGrid selL={cur.residualL} selC={cur.residualC} onSelect={(l,c)=>update({residualL:l,residualC:c})}/>
+          {iRisk && rRisk && (
+            <div style={{display:'flex',gap:12,marginTop:12,background:'#0d1929',border:'1px solid #1e293b',borderRadius:9,padding:12,alignItems:'center',justifyContent:'center'}}>
+              <div style={{textAlign:'center'}}><div style={{fontSize:10,color:'#475569',marginBottom:3}}>INITIAL</div><RiskPill level={iRisk}/></div>
+              <div style={{fontSize:20,color:'#334155'}}>→</div>
+              <div style={{textAlign:'center'}}><div style={{fontSize:10,color:'#475569',marginBottom:3}}>RESIDUAL</div><RiskPill level={rRisk}/></div>
+            </div>
+          )}
+          {rRisk==='EXTREME' && <div style={{marginTop:12,background:'#1c0000',border:'1px solid #991b1b',borderRadius:9,padding:12}}><div style={{fontSize:13,fontWeight:800,color:'#ef4444'}}>⛔ STOP WORK — Escalate Immediately</div></div>}
+          <label style={S.lbl}>OIM Notes / Sign-Off Comments</label>
+          <textarea style={{...S.inp,resize:'vertical'}} rows={3} value={cur.notes||''} onChange={e=>update({notes:e.target.value})} placeholder="Sign-off comments, escalation notes…"/>
+          <label style={S.lbl}>Status</label>
+          <div style={{display:'flex',gap:7}}>
+            {['Open','In Progress','Closed'].map(s=>(
+              <button key={s} onClick={()=>update({status:s})} style={{flex:1,padding:'9px 0',borderRadius:8,border:`1px solid ${cur.status===s?'#3b82f6':'#1e293b'}`,background:cur.status===s?'#0f2744':'#0d1929',color:cur.status===s?'#93c5fd':'#475569',fontWeight:700,fontSize:12,cursor:'pointer'}}>{s}</button>
+            ))}
+          </div>
+        </>}
+      </div>
+      <div style={{display:'flex',gap:9}}>
+        {step>1 && <button style={{flex:1,padding:'13px 0',borderRadius:10,border:'1px solid #1e293b',background:'#0d1929',color:'#94a3b8',fontWeight:700,fontSize:14,cursor:'pointer'}} onClick={()=>setStep(s=>s-1)}>← Back</button>}
+        {step<4
+          ? <button style={{flex:2,padding:'13px 0',borderRadius:10,border:'none',background:'#1e6fb5',color:'#fff',fontWeight:700,fontSize:14,cursor:'pointer'}} onClick={()=>setStep(s=>s+1)}>Next →</button>
+          : <button style={{flex:2,padding:'13px 0',borderRadius:10,border:'none',background:'linear-gradient(135deg,#10b981,#065f46)',color:'#fff',fontWeight:800,fontSize:14,cursor:'pointer'}} onClick={commit}>✓ Save Assessment</button>
+        }
+      </div>
+    </div>
+  );
+}
+
+// ─── AAR VIEW ─────────────────────────────────────────────────────────────────
+function blankAAR() {
+  return {id:null,aarRef:'',date:todayKey(),time:'',location:'',aarType:'',severity:'',psmsElements:[],facilitator:'',participants:'',eventTitle:'',eventDescription:'',immediateActions:'',barriersActivated:'',intendedOutcome:'',procedureRef:'',riskAssessmentRef:'',permitsInPlace:'',actualOutcome:'',deviationDescription:'',consequenceActual:'',consequencePotential:'',causalFactors:[],causalNotes:'',wentWell:[],wentWellOther:'',wentWrong:[],wentWrongOther:'',lessonsLearned:'',lessonsShared:false,lessonsDistribution:'',actions:[{id:Date.now(),description:'',owner:'',dueDate:'',priority:'Medium',status:'Open'}],improvementAreas:[],improvementNotes:'',oimSignOff:'',oimDate:'',onshoreNotified:false,status:'Draft'};
+}
+
+function AARView() {
+  const [mode, setMode] = useState('list');
+  const [aars, setAars] = useState(() => LS.get('psms_aars')||[]);
+  const [cur, setCur] = useState(null);
+  const [step, setStep] = useState(1);
+  const TOTAL = 9;
+
+  const saveAars = arr => { LS.set('psms_aars', arr); setAars(arr); };
+  const commit = () => {
+    const idx = aars.findIndex(a => a.id===cur.id);
+    saveAars(idx>=0 ? aars.map(a=>a.id===cur.id?cur:a) : [cur,...aars]);
+    setMode('list');
+  };
+  const del = id => saveAars(aars.filter(a=>a.id!==id));
+  const update = patch => setCur(p=>({...p,...patch}));
+  const toggleArr = (key, val) => setCur(p=>({...p,[key]:p[key].includes(val)?p[key].filter(x=>x!==val):[...p[key],val]}));
+
+  const dlReport = a => {
+    const sev = SEV_LEVELS.find(s=>s.v===a.severity);
+    const lines = ['='.repeat(60),'EXXONMOBIL AFTER ACTION REVIEW (AAR)','='.repeat(60),`Ref: ${a.aarRef} | Date: ${a.date} | Time: ${a.time||'—'}`,`Location: ${a.location||'—'}`,`Type: ${a.aarType||'—'}`,`Severity: ${sev?sev.label:'—'}`,`Status: ${a.status}`,``,`Event: ${a.eventTitle||'—'}`,``,`Description:`,a.eventDescription||'—',``,`Immediate Actions:`,a.immediateActions||'—',``,`Lessons Learned:`,a.lessonsLearned||'—',``,`Corrective Actions:`,...(a.actions||[]).filter(ac=>ac.description).map((ac,i)=>`${i+1}. ${ac.description} | Owner: ${ac.owner||'—'} | Due: ${ac.dueDate||'—'}`),``,`=`.repeat(60),`END OF REPORT`,`Generated: ${new Date().toLocaleString('en-GB')}`];
+    const blob = new Blob([lines.join('\n')],{type:'text/plain'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href=url; link.download=`AAR_${a.aarRef||'report'}_${todayKey()}.txt`; link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const stepTitles = ['Event Details','What Happened','What Was Intended','Causal Analysis','What Went Well','What Went Wrong','Lessons Learned','Corrective Actions','Sign-Off'];
+
+  if (mode==='list') {
+    const counts = {Draft:0,Open:0,'In Progress':0,Closed:0};
+    aars.forEach(a => { if(counts[a.status]!==undefined) counts[a.status]++; });
+    return (
+      <div>
+        <div style={{background:'linear-gradient(135deg,#0c1a2e,#0f2744)',border:'1px solid #1e3a5f',borderRadius:14,padding:18,marginBottom:14}}>
+          <div style={{fontSize:15,fontWeight:900,color:'#f0f6ff',marginBottom:3}}>After Action Review</div>
+          <div style={{fontSize:12,color:'#475569',marginBottom:12,lineHeight:1.5}}>PSMS-aligned structured review of incidents, drills and operational events.</div>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:6}}>
+            {[['Draft','#64748b'],['Open','#ef4444'],['In Progress','#f59e0b'],['Closed','#10b981']].map(([k,c])=>(
+              <div key={k} style={{background:'#070d1a',border:`1px solid ${c}33`,borderRadius:7,padding:'8px 4px',textAlign:'center'}}>
+                <div style={{fontSize:20,fontWeight:900,color:c}}>{counts[k]||0}</div>
+                <div style={{fontSize:9,fontWeight:700,color:c,textTransform:'uppercase'}}>{k}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <button style={{...S.bigbtn, background:'linear-gradient(135deg,#6366f1,#4338ca)'}} onClick={()=>{setCur({...blankAAR(),id:Date.now(),aarRef:'AAR-'+Date.now().toString().slice(-6)});setStep(1);setMode('form');}}>+ New After Action Review</button>
+        {aars.length===0 && <div style={{textAlign:'center',padding:30,color:'#334155',fontSize:14}}>No AARs recorded yet.</div>}
+        {aars.map((a,i) => {
+          const sev = SEV_LEVELS.find(s=>s.v===a.severity);
+          const sc = {Draft:'#64748b',Open:'#ef4444','In Progress':'#f59e0b',Closed:'#10b981'}[a.status]||'#64748b';
+          return (
+            <div key={a.id} style={{background:'#0d1929',border:`1px solid ${sev?sev.border:'#1e293b'}`,borderRadius:11,padding:13,marginBottom:9}}>
+              <div style={{fontSize:11,fontWeight:700,color:'#475569',marginBottom:2}}>{a.aarRef} · {a.date}</div>
+              <div style={{fontSize:14,fontWeight:800,color:'#f0f6ff',marginBottom:2}}>{a.eventTitle||'Untitled AAR'}</div>
+              <div style={{fontSize:12,color:'#475569',marginBottom:9}}>{a.aarType||'—'} · {a.location||'—'}</div>
+              <div style={{display:'flex',gap:6}}>
+                <button style={{flex:1,padding:'8px 0',borderRadius:8,border:'1px solid #1e3a5f',background:'#0f172a',color:'#94a3b8',fontWeight:700,fontSize:12,cursor:'pointer'}} onClick={()=>{setCur(a);setMode('detail');}}>View</button>
+                <button style={{flex:1,padding:'8px 0',borderRadius:8,border:'1px solid #1e3a5f',background:'#0f172a',color:'#94a3b8',fontWeight:700,fontSize:12,cursor:'pointer'}} onClick={()=>{setCur(JSON.parse(JSON.stringify(a)));setStep(1);setMode('form');}}>Edit</button>
+                <button style={{flex:1,padding:'8px 0',borderRadius:8,border:'1px solid #1e3a5f',background:'#0f172a',color:'#6366f1',fontWeight:700,fontSize:12,cursor:'pointer'}} onClick={()=>dlReport(a)}>⬇ Report</button>
+                <button style={{padding:'8px 12px',borderRadius:8,border:'1px solid #7f1d1d',background:'#1c0000',color:'#ef4444',fontWeight:700,fontSize:12,cursor:'pointer'}} onClick={()=>del(a.id)}>🗑</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (mode==='detail') {
+    const sev = SEV_LEVELS.find(s=>s.v===cur.severity);
+    return (
+      <div>
+        <button style={S.backbtn} onClick={()=>setMode('list')}>← Back to AAR Register</button>
+        <div style={{...S.card, borderColor:sev?sev.border:'#1e293b'}}>
+          <div style={{fontSize:11,fontWeight:700,color:'#475569',marginBottom:2}}>{cur.aarRef} · {cur.date}</div>
+          <div style={{fontSize:19,fontWeight:900,color:'#f0f6ff',marginBottom:7}}>{cur.eventTitle||'Untitled AAR'}</div>
+          {sev && <div style={{display:'inline-block',background:sev.bg,border:`1px solid ${sev.border}`,borderRadius:6,padding:'4px 9px',fontSize:12,fontWeight:800,color:sev.color}}>{sev.label}</div>}
+        </div>
+        {[{t:'Event Description',v:cur.eventDescription},{t:'Immediate Actions Taken',v:cur.immediateActions},{t:'Actual Outcome',v:cur.actualOutcome},{t:'Lessons Learned',v:cur.lessonsLearned}].map(f => f.v && (
+          <div key={f.t} style={S.card}><div style={{fontSize:11,fontWeight:700,color:'#475569',textTransform:'uppercase',marginBottom:5}}>{f.t}</div><div style={{fontSize:13,color:'#94a3b8',lineHeight:1.6}}>{f.v}</div></div>
+        ))}
+        {cur.actions?.filter(a=>a.description).length>0 && (
+          <div style={S.card}>
+            <div style={{fontSize:11,fontWeight:700,color:'#475569',textTransform:'uppercase',marginBottom:8}}>Corrective Actions</div>
+            {cur.actions.filter(a=>a.description).map((a,i) => (
+              <div key={a.id} style={{background:'#070d1a',borderRadius:8,padding:'9px 11px',marginBottom:7}}>
+                <div style={{fontSize:13,color:'#e2e8f0',fontWeight:600}}>{i+1}. {a.description}</div>
+                <div style={{fontSize:11,color:'#64748b',marginTop:3}}>Owner: {a.owner||'—'} · Due: {a.dueDate||'—'} · {a.priority}</div>
+              </div>
+            ))}
+          </div>
+        )}
+        <div style={{display:'flex',gap:9}}>
+          <button style={{flex:1,padding:'12px 0',borderRadius:10,border:'none',background:'#6366f1',color:'#fff',fontWeight:700,fontSize:14,cursor:'pointer'}} onClick={()=>{setCur(JSON.parse(JSON.stringify(cur)));setStep(1);setMode('form');}}>Edit AAR</button>
+          <button style={{flex:1,padding:'12px 0',borderRadius:10,border:'none',background:'linear-gradient(135deg,#1e6fb5,#1e3a8a)',color:'#fff',fontWeight:700,fontSize:14,cursor:'pointer'}} onClick={()=>dlReport(cur)}>⬇ Download Report</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <button style={S.backbtn} onClick={()=>setMode('list')}>← Back</button>
+      <div style={{display:'flex',justifyContent:'space-between',marginBottom:5}}>
+        <span style={{fontSize:12,fontWeight:700,color:'#6366f1'}}>Step {step} of {TOTAL}</span>
+        <span style={{fontSize:12,color:'#475569'}}>{stepTitles[step-1]}</span>
+      </div>
+      <div style={{height:4,background:'#1e293b',borderRadius:2,overflow:'hidden',marginBottom:14}}>
+        <div style={{width:`${(step/TOTAL)*100}%`,height:'100%',background:'linear-gradient(90deg,#6366f1,#8b5cf6)',borderRadius:2,transition:'width 0.3s'}}/>
+      </div>
+      <div style={S.card}>
+        {step===1 && <>
+          <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:12}}>Section 1 — Event Details</div>
+          <label style={S.lbl}>AAR Reference</label><input style={S.inp} value={cur.aarRef||''} onChange={e=>update({aarRef:e.target.value})} placeholder="e.g. AAR-2024-001"/>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+            <div><label style={S.lbl}>Date</label><input style={S.inp} type="date" value={cur.date||''} onChange={e=>update({date:e.target.value})}/></div>
+            <div><label style={S.lbl}>Time</label><input style={S.inp} type="time" value={cur.time||''} onChange={e=>update({time:e.target.value})}/></div>
+          </div>
+          <label style={S.lbl}>Location</label><input style={S.inp} value={cur.location||''} onChange={e=>update({location:e.target.value})} placeholder="e.g. Deck 4"/>
+          <label style={S.lbl}>AAR / Event Type</label>
+          <select style={S.inp} value={cur.aarType||''} onChange={e=>update({aarType:e.target.value})}>
+            <option value="">— Select type —</option>
+            {AAR_TYPES.map(t=><option key={t} value={t}>{t}</option>)}
+          </select>
+          <label style={S.lbl}>Severity Level</label>
+          {SEV_LEVELS.map(s => (
+            <div key={s.v} onClick={()=>update({severity:s.v})} style={{display:'flex',alignItems:'center',gap:9,padding:'9px 11px',marginBottom:5,borderRadius:8,cursor:'pointer',background:cur.severity===s.v?s.bg:'#070d1a',border:`1px solid ${cur.severity===s.v?s.border:'#1e293b'}`,transition:'all 0.15s'}}>
+              <div style={{width:26,height:26,borderRadius:6,background:s.color,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,fontSize:12,fontWeight:900,color:'#fff'}}>L{s.v}</div>
+              <span style={{fontSize:12,color:cur.severity===s.v?s.color:'#64748b'}}>{s.label}</span>
+            </div>
+          ))}
+          <label style={S.lbl}>Event Title</label><input style={S.inp} value={cur.eventTitle||''} onChange={e=>update({eventTitle:e.target.value})} placeholder="Concise headline…"/>
+          <label style={S.lbl}>Full Event Description</label><textarea style={{...S.inp,resize:'vertical'}} rows={4} value={cur.eventDescription||''} onChange={e=>update({eventDescription:e.target.value})} placeholder="Describe what happened…"/>
+          <label style={S.lbl}>Immediate Actions Taken</label><textarea style={{...S.inp,resize:'vertical'}} rows={3} value={cur.immediateActions||''} onChange={e=>update({immediateActions:e.target.value})} placeholder="STOP WORK, muster, isolation, first aid…"/>
+        </>}
+        {step===2 && <>
+          <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:12}}>Section 2 — What Actually Happened</div>
+          <label style={S.lbl}>Actual Outcome</label><textarea style={{...S.inp,resize:'vertical'}} rows={4} value={cur.actualOutcome||''} onChange={e=>update({actualOutcome:e.target.value})} placeholder="Describe what actually occurred…"/>
+          <label style={S.lbl}>Deviation from Plan</label><textarea style={{...S.inp,resize:'vertical'}} rows={4} value={cur.deviationDescription||''} onChange={e=>update({deviationDescription:e.target.value})} placeholder="What differed from the plan?"/>
+          <label style={S.lbl}>Actual Consequence</label><textarea style={{...S.inp,resize:'vertical'}} rows={3} value={cur.consequenceActual||''} onChange={e=>update({consequenceActual:e.target.value})} placeholder="Injury, damage, release…"/>
+          <label style={S.lbl}>Potential Worst-Case Consequence</label><textarea style={{...S.inp,resize:'vertical'}} rows={3} value={cur.consequencePotential||''} onChange={e=>update({consequencePotential:e.target.value})} placeholder="If no barriers held…"/>
+        </>}
+        {step===3 && <>
+          <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:12}}>Section 3 — What Was Intended</div>
+          <label style={S.lbl}>Intended Outcome / Goal</label><textarea style={{...S.inp,resize:'vertical'}} rows={3} value={cur.intendedOutcome||''} onChange={e=>update({intendedOutcome:e.target.value})} placeholder="What was the planned result?"/>
+          <label style={S.lbl}>Procedure Reference</label><input style={S.inp} value={cur.procedureRef||''} onChange={e=>update({procedureRef:e.target.value})} placeholder="e.g. OP-PRD-0042 Rev 3"/>
+          <label style={S.lbl}>Risk Assessment / JSA Reference</label><input style={S.inp} value={cur.riskAssessmentRef||''} onChange={e=>update({riskAssessmentRef:e.target.value})} placeholder="e.g. JSA-2024-117"/>
+          <label style={S.lbl}>Permits / Authorisations in Place</label><textarea style={{...S.inp,resize:'vertical'}} rows={3} value={cur.permitsInPlace||''} onChange={e=>update({permitsInPlace:e.target.value})} placeholder="List all PTWs and certificates…"/>
+        </>}
+        {step===4 && <>
+          <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:12}}>Section 4 — Causal Analysis</div>
+          {[['Immediate Causes','#6366f1'],['Underlying Causes','#f59e0b'],['Root Causes (PSMS Failures)','#ef4444']].map(([cat,color]) => (
+            <div key={cat} style={{marginBottom:16}}>
+              <div style={{fontSize:13,fontWeight:800,color,marginBottom:8,paddingBottom:5,borderBottom:`1px solid ${color}33`}}>{cat}</div>
+              {CAUSAL_FACTORS.filter(f=>f.cat===cat).map(cf => (
+                <CheckOption key={cf.id} label={cf.label} color={color} checked={cur.causalFactors.includes(cf.id)} onToggle={()=>toggleArr('causalFactors',cf.id)}/>
+              ))}
+            </div>
+          ))}
+          <label style={S.lbl}>Additional Causal Analysis Notes</label><textarea style={{...S.inp,resize:'vertical'}} rows={4} value={cur.causalNotes||''} onChange={e=>update({causalNotes:e.target.value})} placeholder="5-Why analysis, bow-tie findings…"/>
+        </>}
+        {step===5 && <>
+          <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:12}}>Section 5 — What Went Well</div>
+          {WENT_WELL.map(p=><CheckOption key={p} label={p} color="#10b981" checked={cur.wentWell.includes(p)} onToggle={()=>toggleArr('wentWell',p)}/>)}
+          <label style={S.lbl}>Additional Positives</label><textarea style={{...S.inp,resize:'vertical'}} rows={3} value={cur.wentWellOther||''} onChange={e=>update({wentWellOther:e.target.value})} placeholder="Any other positive outcomes…"/>
+        </>}
+        {step===6 && <>
+          <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:12}}>Section 6 — What Went Wrong</div>
+          {WENT_WRONG.map(p=><CheckOption key={p} label={p} color="#ef4444" checked={cur.wentWrong.includes(p)} onToggle={()=>toggleArr('wentWrong',p)}/>)}
+          <label style={S.lbl}>Additional Issues</label><textarea style={{...S.inp,resize:'vertical'}} rows={3} value={cur.wentWrongOther||''} onChange={e=>update({wentWrongOther:e.target.value})} placeholder="Any other failures…"/>
+        </>}
+        {step===7 && <>
+          <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:12}}>Section 7 — Lessons Learned</div>
+          <label style={S.lbl}>Key Lessons Learned</label><textarea style={{...S.inp,resize:'vertical'}} rows={7} value={cur.lessonsLearned||''} onChange={e=>update({lessonsLearned:e.target.value})} placeholder="What are the 2–4 key lessons from this event?"/>
+          <label style={S.lbl}>PSMS Improvement Areas</label>
+          {IMPROVEMENT_AREAS.map(area=><CheckOption key={area} label={area} color="#8b5cf6" checked={cur.improvementAreas.includes(area)} onToggle={()=>toggleArr('improvementAreas',area)}/>)}
+        </>}
+        {step===8 && <>
+          <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:12}}>Section 8 — Corrective Actions</div>
+          {cur.actions.map((action,i) => (
+            <div key={action.id} style={{background:'#070d1a',border:'1px solid #1e293b',borderRadius:9,padding:12,marginBottom:10}}>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}}>
+                <span style={{fontSize:12,fontWeight:700,color:'#6366f1'}}>Action {i+1}</span>
+                {cur.actions.length>1 && <button onClick={()=>update({actions:cur.actions.filter((_,j)=>j!==i)})} style={{background:'none',border:'none',color:'#ef4444',cursor:'pointer',fontSize:16,padding:0}}>✕</button>}
+              </div>
+              <textarea style={{...S.inp,resize:'vertical',marginBottom:8}} rows={2} value={action.description||''} onChange={e=>{const a=[...cur.actions];a[i]={...a[i],description:e.target.value};update({actions:a})}} placeholder="Describe the action required…"/>
+              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8,marginBottom:8}}>
+                <div><label style={{...S.lbl,marginTop:0}}>Owner</label><input style={S.inp} value={action.owner||''} onChange={e=>{const a=[...cur.actions];a[i]={...a[i],owner:e.target.value};update({actions:a})}} placeholder="Name"/></div>
+                <div><label style={{...S.lbl,marginTop:0}}>Due Date</label><input style={S.inp} type="date" value={action.dueDate||''} onChange={e=>{const a=[...cur.actions];a[i]={...a[i],dueDate:e.target.value};update({actions:a})}}/></div>
+              </div>
+              <div style={{display:'flex',gap:6}}>
+                {['High','Medium','Low'].map(p=>{const c={High:'#ef4444',Medium:'#f59e0b',Low:'#10b981'}[p];return <button key={p} onClick={()=>{const a=[...cur.actions];a[i]={...a[i],priority:p};update({actions:a})}} style={{flex:1,padding:'7px 0',borderRadius:6,border:`1px solid ${action.priority===p?c+'88':'#1e293b'}`,background:action.priority===p?c+'22':'#0d1929',color:action.priority===p?c:'#475569',fontWeight:700,fontSize:12,cursor:'pointer'}}>{p}</button>;})}
+              </div>
+            </div>
+          ))}
+          <button onClick={()=>update({actions:[...cur.actions,{id:Date.now(),description:'',owner:'',dueDate:'',priority:'Medium',status:'Open'}]})} style={{width:'100%',padding:'9px 0',borderRadius:8,border:'1px dashed #334155',background:'transparent',color:'#475569',fontWeight:700,fontSize:13,cursor:'pointer'}}>+ Add Action</button>
+        </>}
+        {step===9 && <>
+          <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:12}}>Section 9 — Sign-Off & Close-Out</div>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+            <div><label style={S.lbl}>OIM Name</label><input style={S.inp} value={cur.oimSignOff||''} onChange={e=>update({oimSignOff:e.target.value})} placeholder="Full name"/></div>
+            <div><label style={S.lbl}>Sign-Off Date</label><input style={S.inp} type="date" value={cur.oimDate||''} onChange={e=>update({oimDate:e.target.value})}/></div>
+          </div>
+          <label style={S.lbl}>PSMS Finding Summary</label><textarea style={{...S.inp,resize:'vertical'}} rows={4} value={cur.psmsFinding||''} onChange={e=>update({psmsFinding:e.target.value})} placeholder="Summarise the key PSMS finding…"/>
+          <label style={S.lbl}>AAR Status</label>
+          <div style={{display:'flex',gap:7}}>
+            {['Draft','Open','In Progress','Closed'].map(s=>{const c={Draft:'#64748b',Open:'#ef4444','In Progress':'#f59e0b',Closed:'#10b981'}[s];return <button key={s} onClick={()=>update({status:s})} style={{flex:1,padding:'8px 0',borderRadius:7,border:`1px solid ${cur.status===s?c+'88':'#1e293b'}`,background:cur.status===s?c+'22':'#070d1a',color:cur.status===s?c:'#475569',fontWeight:700,fontSize:11,cursor:'pointer'}}>{s}</button>;})}
+          </div>
+        </>}
+      </div>
+      <div style={{display:'flex',gap:9}}>
+        {step>1 && <button style={{flex:1,padding:'13px 0',borderRadius:10,border:'1px solid #1e293b',background:'#0d1929',color:'#94a3b8',fontWeight:700,fontSize:14,cursor:'pointer'}} onClick={()=>setStep(s=>s-1)}>← Back</button>}
+        {step<TOTAL
+          ? <button style={{flex:2,padding:'13px 0',borderRadius:10,border:'none',background:'#6366f1',color:'#fff',fontWeight:700,fontSize:14,cursor:'pointer'}} onClick={()=>setStep(s=>s+1)}>Next →</button>
+          : <button style={{flex:2,padding:'13px 0',borderRadius:10,border:'none',background:'linear-gradient(135deg,#10b981,#065f46)',color:'#fff',fontWeight:800,fontSize:14,cursor:'pointer'}} onClick={commit}>✓ Save AAR</button>
+        }
+      </div>
+    </div>
+  );
+}
+
+// ─── REPORT VIEW ──────────────────────────────────────────────────────────────
+function ReportView({ data, hitchStart }) {
+  if (!hitchStart) return <div style={{textAlign:'center',padding:40,color:'#475569'}}>Set hitch start date in Settings.</div>;
+  const today = todayKey();
+  const allDays = [...weekDates(hitchStart,1),...weekDates(hitchStart,2)];
+  const worked = allDays.filter(d => d<=today && data[d]);
+  const avg = worked.length ? Math.round(worked.reduce((a,d)=>a+calcScore(data[d]),0)/worked.length) : 0;
+  const all = allTasks();
+  const elStats = {};
+  all.forEach(t => {
+    if (!elStats[t.element]) elStats[t.element] = {total:0,done:0};
+    elStats[t.element].total += worked.length;
+    elStats[t.element].done += worked.filter(d => data[d]?.checks?.[t.id]?.done).length;
+  });
+
+  const dlReport = () => {
+    const lines = ['='.repeat(60),'EXXONMOBIL OFFSHORE PSMS PERFORMANCE REPORT','='.repeat(60),`Generated: ${new Date().toLocaleString('en-GB')}`,`Hitch: ${fmtDate(hitchStart)} — ${fmtDate(allDays[13]||hitchStart)}`,'','SUMMARY','-'.repeat(40),`Days Tracked: ${worked.length} / ${allDays.length}`,`Average Score: ${avg}%`,`Perfect Days: ${worked.filter(d=>calcScore(data[d])===100).length}`,'','DAILY SCORES','-'.repeat(40),...allDays.map((d,i)=>{const s=data[d]?calcScore(data[d]):null;return`Day ${String(i+1).padStart(2,'0')} (${d}): ${s!==null?s+'%':'N/A'}${s===100?' ★ PERFECT':''}`}),'','DAILY NOTES','-'.repeat(40),...allDays.flatMap((d,i)=>data[d]?.dailyNote?[`Day ${i+1} (${d}):`,data[d].dailyNote,'']:[]),'='.repeat(60),'END OF REPORT'];
+    const blob = new Blob([lines.join('\n')],{type:'text/plain'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href=url; link.download=`PSMS_Report_${today}.txt`; link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div>
+      <div style={S.card}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16}}>
+          <div><div style={{fontSize:15,fontWeight:900,color:'#f0f6ff'}}>PSMS Hitch Report</div><div style={{fontSize:12,color:'#475569'}}>{new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}</div></div>
+          <ScoreRing score={avg} size={62}/>
+        </div>
+        <div style={{fontSize:12,fontWeight:700,color:'#475569',marginBottom:10,textTransform:'uppercase',letterSpacing:'0.08em'}}>PSMS Element Performance</div>
+        {Object.entries(elStats).map(([el,stat]) => {
+          const rate = stat.total ? Math.round(stat.done/stat.total*100) : 0;
+          const color = EC[el]||'#64748b';
+          return (
+            <div key={el} style={{display:'flex',alignItems:'center',gap:8,marginBottom:7}}>
+              <div style={{width:130,fontSize:10,color:'#64748b',fontWeight:600,flexShrink:0}}>{el}</div>
+              <div style={{flex:1,height:8,background:'#0f172a',borderRadius:4,overflow:'hidden'}}>
+                <div style={{width:`${rate}%`,height:'100%',background:color,borderRadius:4,transition:'width 0.4s ease'}}/>
+              </div>
+              <div style={{width:30,fontSize:11,fontWeight:700,color,textAlign:'right'}}>{rate}%</div>
+            </div>
+          );
+        })}
+        {worked.length>0 && (
+          <div style={{marginTop:14}}>
+            <div style={{fontSize:12,fontWeight:700,color:'#475569',marginBottom:8,textTransform:'uppercase'}}>OIM Notes Logged</div>
+            {allDays.filter(d=>data[d]?.dailyNote).slice(0,3).map(d => (
+              <div key={d} style={{background:'#0f172a',borderRadius:8,padding:'9px 11px',marginBottom:7}}>
+                <div style={{fontSize:11,color:'#1e6fb5',fontWeight:700,marginBottom:3}}>{fmtDate(d)}</div>
+                <div style={{fontSize:12,color:'#94a3b8',lineHeight:1.5}}>{data[d].dailyNote.length>120?data[d].dailyNote.slice(0,120)+'…':data[d].dailyNote}</div>
+              </div>
+            ))}
+            {allDays.filter(d=>data[d]?.dailyNote).length===0 && <div style={{fontSize:12,color:'#334155'}}>No daily notes yet.</div>}
+          </div>
+        )}
+      </div>
+      <button style={S.bigbtn} onClick={dlReport}>⬇ Download Full Report (.txt)</button>
+    </div>
+  );
+}
+
+// ─── SETTINGS VIEW ────────────────────────────────────────────────────────────
+function SettingsView({ hitchStart, setHitchStart }) {
+  const [inputDate, setInputDate] = useState(hitchStart||'');
+  const [saved, setSaved] = useState(false);
+  const save = () => {
+    setHitchStart(inputDate);
+    LS.set('psms_hitch', inputDate);
+    setSaved(true);
+    setTimeout(()=>setSaved(false), 2000);
+  };
+  return (
+    <div>
+      <div style={S.card}>
+        <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:4}}>⚙️ Hitch Settings</div>
+        <div style={{fontSize:13,color:'#64748b',marginBottom:14}}>Set your 14-day hitch start date.</div>
+        <label style={S.lbl}>Hitch Start Date</label>
+        <input type="date" value={inputDate} onChange={e=>setInputDate(e.target.value)} style={{...S.inp, fontSize:16, marginBottom:14}}/>
+        <button style={S.bigbtn} onClick={save}>Save Hitch Start</button>
+        {saved && <div style={{fontSize:13,color:'#10b981',textAlign:'center',marginTop:6}}>✓ Saved successfully</div>}
+        {hitchStart && !saved && <div style={{fontSize:13,color:'#10b981',textAlign:'center',marginTop:6}}>✓ Current hitch started {fmtDate(hitchStart)}</div>}
+      </div>
+      <div style={S.card}>
+        <div style={{fontSize:14,fontWeight:800,color:'#e2e8f0',marginBottom:12}}>📘 PSMS Elements Reference</div>
+        {Object.entries(EC).map(([el,color]) => (
+          <div key={el} style={{display:'flex',alignItems:'center',gap:9,padding:'5px 0',borderBottom:'1px solid #0f172a'}}>
+            <div style={{width:10,height:10,borderRadius:'50%',background:color,flexShrink:0}}/>
+            <div style={{fontSize:13,color:'#94a3b8'}}>{el}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── MAIN APP ─────────────────────────────────────────────────────────────────
+const TABS = [
+  {id:'daily',   label:'Today',    icon:'📋'},
+  {id:'week',    label:'Hitch',    icon:'📅'},
+  {id:'overview',label:'Progress', icon:'📊'},
+  {id:'risk',    label:'Risk',     icon:'⚠️'},
+  {id:'aar',     label:'AAR',      icon:'🔍'},
+  {id:'report',  label:'Reports',  icon:'📄'},
+  {id:'settings',label:'Settings', icon:'⚙️'},
+];
+
+function App() {
+  const [view, setView] = useState('daily');
+  const [data, setData] = useState(() => LS.get('psms_data')||{});
+  const [hitchStart, setHitchStart] = useState(() => LS.get('psms_hitch')||'');
+
+  const hd = hitchStart ? hitchDay(hitchStart, todayKey()) : null;
+
+  return (
+    <div style={{minHeight:'100vh', background:'#070d1a', color:'#e2e8f0', fontFamily:"-apple-system,'Helvetica Neue',sans-serif", maxWidth:900, margin:'0 auto', display:'flex', flexDirection:'column'}}>
+      {/* Header */}
+      <div style={{background:'linear-gradient(180deg,#0a1628,#070d1a)', borderBottom:'1px solid #1e293b', padding:'14px 16px 10px', position:'sticky', top:0, zIndex:100, flexShrink:0}}>
+        <div style={{display:'flex', alignItems:'center', gap:12}}>
+          <div style={{width:34,height:34,borderRadius:8,background:'linear-gradient(135deg,#1e6fb5,#0c3a6e)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:16,flexShrink:0}}>⛽</div>
+          <div>
+            <div style={{fontSize:17,fontWeight:900,color:'#f0f6ff',letterSpacing:'-0.02em'}}>PSMS Tracker</div>
+            <div style={{fontSize:10,color:'#1e6fb5',fontWeight:700,letterSpacing:'0.08em',textTransform:'uppercase'}}>Offshore Installation Manager</div>
+          </div>
+          {hd && (
+            <div style={{marginLeft:'auto',background:'#0f2744',border:'1px solid #1e3a5f',borderRadius:8,padding:'3px 10px',textAlign:'center'}}>
+              <div style={{fontSize:9,color:'#475569',fontWeight:700}}>HITCH DAY</div>
+              <div style={{fontSize:17,fontWeight:900,color:'#3b82f6'}}>{hd}</div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Content */}
+      <div style={{flex:1, overflowY:'auto', WebkitOverflowScrolling:'touch', padding:'16px 14px 100px'}}>
+        {view==='daily'    && <DailyView    data={data} setData={setData} hitchStart={hitchStart}/>}
+        {view==='week'     && <WeekView     data={data} setData={setData} hitchStart={hitchStart}/>}
+        {view==='overview' && <OverviewView data={data} setData={setData} hitchStart={hitchStart}/>}
+        {view==='risk'     && <RiskView/>}
+        {view==='aar'      && <AARView/>}
+        {view==='report'   && <ReportView   data={data} hitchStart={hitchStart}/>}
+        {view==='settings' && <SettingsView hitchStart={hitchStart} setHitchStart={setHitchStart}/>}
+      </div>
+
+      {/* Nav */}
+      <div style={{position:'fixed',bottom:0,left:0,right:0,background:'#0a1628',borderTop:'1px solid #1e293b',display:'flex',paddingBottom:'env(safe-area-inset-bottom,0)',maxWidth:900,margin:'0 auto',zIndex:100}}>
+        {TABS.map(tab => (
+          <button key={tab.id} onClick={() => setView(tab.id)} style={{flex:1,background:'none',border:'none',cursor:'pointer',display:'flex',flexDirection:'column',alignItems:'center',gap:2,padding:'7px 0 5px'}}>
+            <span style={{fontSize:19}}>{tab.icon}</span>
+            <span style={{fontSize:9,fontWeight:700,letterSpacing:'0.04em',color:view===tab.id?'#3b82f6':'#334155'}}>{tab.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App/>);
+</script>
+</body>
+</html>
